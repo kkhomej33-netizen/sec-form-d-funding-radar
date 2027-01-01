@@ -1,0 +1,153 @@
+# 零依赖 SEC EDGAR Form D 融资监控 Composite GitHub Action（支持免费直连 SEC 官方源与 Apify Pro 云端富化双模）
+name: "SEC Form D Funding Radar"
+description: "Monitor newly funded US startups via official SEC EDGAR Form D XML (zero API key) or optional Apify email/tech enrichment with webhook alerts"
+author: "kkhomej33-netizen"
+branding:
+  icon: "trending-up"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Execution mode: auto (uses Apify when apify_token is set, else free official SEC EDGAR) | standalone | apify"
+    required: false
+    default: "auto"
+  sec_user_agent:
+    description: "SEC EDGAR Fair Access compliant User-Agent (e.g. 'AcmeFundingRadar/1.0 (ops@acme.com)')"
+    required: false
+    default: "SecFormDFundingRadar/1.0 (github-actions@users.noreply.github.com)"
+  apify_token:
+    description: "Optional Apify API token (pass via secrets.APIFY_TOKEN) to unlock website, public email, tech stack & cross-run deduplication via kkhome/sec-edgar-funding-leads"
+    required: false
+    default: ""
+  min_offering_amount:
+    description: "Minimum offering amount in USD (e.g. 1000000 for $1M+; 0 for any)"
+    required: false
+    default: "1000000"
+  max_offering_amount:
+    description: "Optional maximum offering amount in USD (0 for no cap)"
+    required: false
+    default: "0"
+  exclude_pooled_funds:
+    description: "Exclude hedge funds, VC funds, LP vehicles, and Section 3(c) pooled investment funds so only operating startups remain (true/false)"
+    required: false
+    default: "true"
+  include_amendments:
+    description: "Include Form D/A filing amendments alongside initial Form D notices (true/false)"
+    required: false
+    default: "false"
+  states:
+    description: "Optional comma-separated 2-letter US state codes (e.g. CA,NY,TX,MA)"
+    required: false
+    default: ""
+  industry_groups:
+    description: "Optional comma-separated SEC industry group filters (e.g. Technology,Biotechnology,Health Care)"
+    required: false
+    default: ""
+  exemptions:
+    description: "Optional comma-separated Regulation D exemption filters (e.g. 506(b),506(c))"
+    required: false
+    default: ""
+  search_query:
+    description: "Optional keyword filter (EFTS full-text in Apify mode, or company/industry match in standalone mode)"
+    required: false
+    default: ""
+  days_back:
+    description: "Lookback window in UTC days for Apify mode (default 14)"
+    required: false
+    default: "14"
+  limit:
+    description: "Maximum matching Form D funding leads to return"
+    required: false
+    default: "20"
+  atom_count:
+    description: "Number of latest Form D entries to fetch from SEC EDGAR Atom feed in standalone mode (10, 20, 40, 80, or 100)"
+    required: false
+    default: "40"
+  enrich_company_website:
+    description: "In Apify Pro mode, politely probe corporate homepages for website, public business emails & tech stack (true/false)"
+    required: false
+    default: "true"
+  skip_previous_filings:
+    description: "In Apify Pro mode, deduplicate across runs via Named Key-Value Store (true/false)"
+    required: false
+    default: "true"
+  dedup_list_name:
+    description: "Campaign bucket name for Apify cross-run deduplication"
+    required: false
+    default: "daily-sec-funding-radar"
+  webhook_url:
+    description: "Optional HTTPS webhook URL for Slack, Discord, Feishu/Lark, DingTalk, Microsoft Teams, or generic JSON alerts"
+    required: false
+    default: ""
+  webhook_platform:
+    description: "Webhook target platform: auto | slack | discord | feishu | dingtalk | teams | generic"
+    required: false
+    default: "auto"
+  output_format:
+    description: "Report format written to stdout / file: markdown | json | both"
+    required: false
+    default: "markdown"
+  output_file:
+    description: "Optional file path to save the rendered Markdown or JSON report"
+    required: false
+    default: ""
+  state_file:
+    description: "Optional local JSON state file path for cross-run accession deduplication in standalone mode"
+    required: false
+    default: ""
+  dry_run:
+    description: "Fetch and format leads without posting to webhook_url (true/false)"
+    required: false
+    default: "false"
+
+outputs:
+  leads_count:
+    description: "Number of matching SEC Form D funding leads found"
+    value: ${{ steps.radar.outputs.leads_count }}
+  mode:
+    description: "Effective execution mode used (standalone or apify)"
+    value: ${{ steps.radar.outputs.mode }}
+  total_offering_usd:
+    description: "Combined disclosed offering amount (USD) across matched leads"
+    value: ${{ steps.radar.outputs.total_offering_usd }}
+  notified:
+    description: "Whether a webhook notification was sent (true/false)"
+    value: ${{ steps.radar.outputs.notified }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python 3.12 (zero external dependencies)
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    # 安全铁律：全部 inputs 通过 env 传递，严禁在 shell 命令中直接拼接表达式以防命令注入
+    - name: Run SEC Form D funding radar
+      id: radar
+      shell: bash
+      env:
+        RADAR_MODE: ${{ inputs.mode }}
+        SEC_USER_AGENT: ${{ inputs.sec_user_agent }}
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        MIN_OFFERING_AMOUNT: ${{ inputs.min_offering_amount }}
+        MAX_OFFERING_AMOUNT: ${{ inputs.max_offering_amount }}
+        EXCLUDE_POOLED_FUNDS: ${{ inputs.exclude_pooled_funds }}
+        INCLUDE_AMENDMENTS: ${{ inputs.include_amendments }}
+        STATES: ${{ inputs.states }}
+        INDUSTRY_GROUPS: ${{ inputs.industry_groups }}
+        EXEMPTIONS: ${{ inputs.exemptions }}
+        SEARCH_QUERY: ${{ inputs.search_query }}
+        DAYS_BACK: ${{ inputs.days_back }}
+        LIMIT: ${{ inputs.limit }}
+        ATOM_COUNT: ${{ inputs.atom_count }}
+        ENRICH_COMPANY_WEBSITE: ${{ inputs.enrich_company_website }}
+        SKIP_PREVIOUS_FILINGS: ${{ inputs.skip_previous_filings }}
+        DEDUP_LIST_NAME: ${{ inputs.dedup_list_name }}
+        WEBHOOK_URL: ${{ inputs.webhook_url }}
+        WEBHOOK_PLATFORM: ${{ inputs.webhook_platform }}
+        OUTPUT_FORMAT: ${{ inputs.output_format }}
+        OUTPUT_FILE: ${{ inputs.output_file }}
+        STATE_FILE: ${{ inputs.state_file }}
+        DRY_RUN: ${{ inputs.dry_run }}
+      run: python3 "${{ github.action_path }}/scripts/run_sec_radar.py"

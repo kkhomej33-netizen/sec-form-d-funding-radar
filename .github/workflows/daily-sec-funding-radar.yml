@@ -1,0 +1,73 @@
+# 每日 SEC EDGAR Form D 新融资初创公司雷达工作流（内置防红叉守卫，未配置变量时自动跳过）
+name: Daily SEC Form D Funding Radar
+
+on:
+  schedule:
+    # 工作日 UTC 13:30（美东早 8:30–9:30）扫描最新 SEC Form D 实体创业公司融资申报
+    - cron: "30 13 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Execution mode: auto | standalone | apify"
+        required: false
+        default: "auto"
+      min_offering_amount:
+        description: "Minimum offering amount in USD (e.g. 1000000 for $1M+, 0 for any)"
+        required: false
+        default: ""
+      exclude_pooled_funds:
+        description: "Exclude hedge/VC/LP pooled funds (true/false)"
+        required: false
+        default: "true"
+      limit:
+        description: "Maximum matching leads to output"
+        required: false
+        default: "15"
+      dry_run:
+        description: "Preview results in logs & job summary without sending webhook (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+jobs:
+  sec-funding-radar:
+    # 防红叉守卫：未配置 SEC_USER_AGENT 且未开启 SEC_RADAR_ENABLED 时，每日定时任务优雅跳过；手动触发或配置后自动运行
+    if: github.event_name == 'workflow_dispatch' || vars.SEC_RADAR_ENABLED == 'true' || vars.SEC_USER_AGENT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (zero external dependencies)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 安全铁律：所有输入参数与密钥均通过 env 传递，杜绝 shell 表达式注入
+      - name: Run SEC Form D Funding Radar
+        env:
+          RADAR_MODE: ${{ github.event.inputs.mode || vars.RADAR_MODE || 'auto' }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'SecFormDFundingRadar/1.0 (github-actions@users.noreply.github.com)' }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          WEBHOOK_PLATFORM: ${{ vars.WEBHOOK_PLATFORM || 'auto' }}
+          MIN_OFFERING_AMOUNT: ${{ github.event.inputs.min_offering_amount || vars.MIN_OFFERING_AMOUNT || '1000000' }}
+          MAX_OFFERING_AMOUNT: ${{ vars.MAX_OFFERING_AMOUNT || '0' }}
+          EXCLUDE_POOLED_FUNDS: ${{ github.event.inputs.exclude_pooled_funds || vars.EXCLUDE_POOLED_FUNDS || 'true' }}
+          INCLUDE_AMENDMENTS: ${{ vars.INCLUDE_AMENDMENTS || 'false' }}
+          STATES: ${{ vars.STATES || '' }}
+          INDUSTRY_GROUPS: ${{ vars.INDUSTRY_GROUPS || '' }}
+          EXEMPTIONS: ${{ vars.EXEMPTIONS || '' }}
+          SEARCH_QUERY: ${{ vars.SEARCH_QUERY || '' }}
+          DAYS_BACK: ${{ vars.DAYS_BACK || '14' }}
+          LIMIT: ${{ github.event.inputs.limit || vars.LIMIT || '15' }}
+          ATOM_COUNT: ${{ vars.ATOM_COUNT || '40' }}
+          ENRICH_COMPANY_WEBSITE: ${{ vars.ENRICH_COMPANY_WEBSITE || 'true' }}
+          SKIP_PREVIOUS_FILINGS: ${{ vars.SKIP_PREVIOUS_FILINGS || 'true' }}
+          DEDUP_LIST_NAME: ${{ vars.DEDUP_LIST_NAME || 'daily-sec-funding-radar' }}
+          OUTPUT_FORMAT: ${{ vars.OUTPUT_FORMAT || 'markdown' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || vars.DRY_RUN || 'false' }}
+        run: python3 scripts/run_sec_radar.py
